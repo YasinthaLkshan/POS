@@ -172,7 +172,7 @@ export function Shell() {
               </>
             )}
           </button>
-          {!collapsed && <small>AgriPOS · v0.7.9</small>}
+          {!collapsed && <small>AgriPOS · v0.8.0</small>}
         </div>
       </aside>
       <div className="workspace">

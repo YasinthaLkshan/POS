@@ -12,7 +12,7 @@ flowchart LR
   M -->|Read and apply shop changes| L
 ```
 
-Each desktop runs its embedded API against its own SQLite shop database. Synchronize before switching computers. Concurrent local and cloud changes pause synchronization for reconciliation.
+Each desktop runs its embedded API against its own SQLite shop database. Each branch can sell offline on one active till. Synchronization combines independent checkout changes and pauses when overlapping changes need reconciliation.
 
 React handles navigation, forms, tables, charts and client query caching. It has no Node.js, filesystem, raw IPC, database credentials or access-token API. The preload exposes only the functions declared in `packages/shared/src/desktop.ts`.
 

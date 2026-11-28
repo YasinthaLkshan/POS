@@ -7,7 +7,7 @@ test('factory → driver → variants → driver credit sale → partial payment
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: [resolve('apps/desktop')],
-    env: { ...env, AGRIPOS_TEST_USER_DATA: userData, AGRIPOS_API_URL: 'http://127.0.0.1:4199' },
+    env: { ...env, AGRIPOS_TEST_USER_DATA: userData, AGRIPOS_API_URL: 'http://127.0.0.1:4200' },
     timeout: 30000,
   });
   try {

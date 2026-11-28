@@ -41,7 +41,13 @@ import { orderStatus } from './modules/inventory/orders';
 import { correctExpense } from './modules/finance/expense-corrections';
 import { account } from './modules/finance/accounts';
 import { login, logout, changePassword } from './services/accounts';
-import { convertStock, receiveStock, stockHistory } from './modules/inventory/stock';
+import {
+  branchStock,
+  transferStock,
+  convertStock,
+  receiveStock,
+  stockHistory,
+} from './modules/inventory/stock';
 import { businessSummary } from './modules/reporting/daily';
 import {
   customerInstallments,
@@ -117,7 +123,7 @@ export function createApp(db: Database, authenticate: Authenticate, branch: Bran
       if (req.path === '/auth/login') return next();
       const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
       assert(token, 401, 'UNAUTHORIZED', 'Sign in to continue');
-      res.locals.actor = { ...await authenticate(token), branch };
+      res.locals.actor = { ...(await authenticate(token)), branch };
       next();
     } catch (e) {
       next(e);
@@ -413,6 +419,13 @@ export function createApp(db: Database, authenticate: Authenticate, branch: Bran
     requirePermission(a, 'payments.write');
     return (await account(db, a, 'customers', id.parse(req.params.id))).statement;
   });
+  route('get', '/inventory/branches', async (_req, res) => branchStock(db, actor(res)));
+  route(
+    'post',
+    '/inventory/transfers',
+    async (req, res) => transferStock(db, actor(res), req.body),
+    201,
+  );
   route('get', '/inventory', async (req, res) => {
     const p = pageSchema.parse(req.query);
     return inventory(db, actor(res), p.limit, p.page);

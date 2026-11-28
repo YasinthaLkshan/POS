@@ -7,11 +7,15 @@
 
 There is no PostgreSQL installation, main-computer role, second database URL, terminal authorization or offline PIN. SQLite is created automatically in the application's Windows user data folder.
 
+## Two-branch inventory
+
+Install the same version on one selling computer in Kuruwita and one in Parakaduwa. Use the same Neon URL on both. In **Connect your shop**, select the physical location of that till before its first download. Existing installations and existing stock default to Kuruwita. Use **Inventory > Stock by branch** to compare both locations and filter low stock. To send goods, choose **Transfer stock** on a batch at the sending till. Synchronize both tills before selling the transferred goods at the receiving branch. While offline, each till can sell its own stock. The other branch?s quantities reflect its last upload.
+
 ## Changing computers
 
 Use **Cloud sync > Sync now** before leaving one computer. Wait for synchronization to finish, then open the other computer online and synchronize before working. Installations share the same Neon shop and accounts, but each keeps its own SQLite copy. Enter the URL once on each installation because Windows encryption is tied to that Windows account.
 
-This version supports one active POS workflow. If both computers make changes before synchronizing, synchronization pauses and keeps both copies instead of choosing which records to overwrite. Do not erase either local database; reconcile the two copies before resuming cloud uploads.
+Use only one active selling computer per branch. Independent branch sales synchronize when connectivity returns. If synchronization reports a conflict, retain both copies. Do not erase either local database; reconcile the two copies before resuming cloud uploads.
 
 ## Offline work
 

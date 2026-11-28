@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testDatabase } from '../../../api/tests/database';
 import { LocalDatabase } from '../../../api/src/database/sqlite';
+import { createSale } from '../../../api/src/modules/sales/service';
+import { receiveStock, transferStock, branchStock } from '../../../api/src/modules/inventory/stock';
+import { createCategory, saveProduct } from '../../../api/src/modules/catalog/service';
+import type { Actor } from '@agripos/shared';
 import { CloudSync } from './cloud-sync';
 import { hashPassword } from '../../../api/src/services/passwords';
 import { login } from '../../../api/src/services/accounts';
@@ -220,5 +224,80 @@ it('handles a dropped idle Neon socket after sleep without crashing the desktop 
   } finally {
     await local.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('reconciles concurrent offline sales at Kuruwita and Parakaduwa after an idempotent stock transfer', async () => {
+  const cloud = await testDatabase('postgres'),
+    k = new LocalDatabase(':memory:'),
+    p = new LocalDatabase(':memory:');
+  const ks = new CloudSync(k, cloud),
+    ps = new CloudSync(p, cloud);
+  const owner: Actor = {
+    id: randomUUID(),
+    shopId: randomUUID(),
+    name: 'Owner',
+    role: 'administrator',
+    branch: 'Kuruwita',
+  };
+  const other: Actor = { ...owner, branch: 'Parakaduwa' };
+  try {
+    await cloud.query("INSERT INTO shops(id,name) VALUES($1,'Branch fixture')", [owner.shopId]);
+    await cloud.query(
+      "INSERT INTO staff(id,shop_id,name,role) VALUES($1,$2,'Owner','administrator')",
+      [owner.id, owner.shopId],
+    );
+    const category = await createCategory(cloud, owner, { name: 'Tools', kind: 'other' });
+    const product = await saveProduct(cloud, owner, {
+      name: 'Hoe',
+      sku: 'HOE',
+      categoryId: category!.id,
+      sellingPrice: 100,
+      purchasePrice: 50,
+    });
+    const batch = await receiveStock(cloud, owner, {
+      operationId: randomUUID(),
+      productId: product.id,
+      quantity: 10000,
+      batchNumber: 'original',
+    });
+    await ks.sync();
+    await ps.sync();
+    const move = {
+      operationId: randomUUID(),
+      batchId: batch.id,
+      destination: 'Parakaduwa',
+      quantity: 4000,
+    };
+    await expect(transferStock(k, other, move)).rejects.toThrow();
+    await expect(transferStock(k, owner, { ...move, quantity: 11000 })).rejects.toThrow();
+    expect(await transferStock(k, owner, move)).toEqual(await transferStock(k, owner, move));
+    await ks.sync();
+    await ps.sync();
+    const sale = () => ({
+      operationId: randomUUID(),
+      terminalId: randomUUID(),
+      lines: [{ productId: product.id, quantity: 1000 }],
+      payments: [{ method: 'cash', amount: 100 }],
+      cashTendered: 100,
+    });
+    await ks.setOffline(true);
+    await ps.setOffline(true);
+    const kur = await createSale(k, owner, sale()),
+      para = await createSale(p, other, sale());
+    expect(para.invoiceNumber).not.toBe(kur.invoiceNumber);
+    await ks.setOffline(false);
+    await ps.setOffline(false);
+    await ks.sync();
+    await ps.sync();
+    expect([ks.lastError, ps.lastError]).toEqual([null, null]);
+    for (const db of [k, p, cloud]) {
+      expect((await branchStock(db, owner))[0]).toMatchObject({ kuruwita: 5000, parakaduwa: 3000 });
+      expect(await db.query('SELECT id FROM sales')).toHaveLength(2);
+    }
+  } finally {
+    await k.close();
+    await p.close();
+    await cloud.close();
   }
 });

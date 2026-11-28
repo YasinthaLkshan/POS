@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { quantity, decimalToInteger } from '@agripos/shared';
 import { api, useData, usePagedData, today, displayDate, type Batch } from '../services/api';
-import { useAllowed } from '../stores/session';
+import { useAllowed, useSession } from '../stores/session';
 import { Table } from '../components/Table';
 import { FormDialog } from '../components/FormDialog';
 import { PageHeading, QueryState, Badge, RecordPages } from '../components/common';
@@ -11,6 +11,22 @@ import { PackagePlus } from 'lucide-react';
 export function Inventory() {
   const [supplierReturn, setSupplierReturn] = useState<Batch | null>(null),
     canReturn = useAllowed('purchases.write');
+  const branch = useSession((s) => s.user?.branch) ?? 'Kuruwita';
+  const other = branch === 'Kuruwita' ? 'Parakaduwa' : 'Kuruwita';
+  const balances =
+    useData<
+      {
+        id: string;
+        name: string;
+        sku: string;
+        unit: string;
+        minimum_stock: number;
+        kuruwita: number;
+        parakaduwa: number;
+      }[]
+    >('/inventory/branches');
+  const [transfer, setTransfer] = useState<Batch | null>(null);
+  const [low, setLow] = useState('all');
   const settings = useData<{ expiry_alert_days: number }>('/settings');
   const expiryWindow = new Date(Date.now() + (settings.data?.expiry_alert_days ?? 30) * 86400000)
     .toISOString()
@@ -38,7 +54,7 @@ export function Inventory() {
     <>
       <PageHeading
         title="Inventory"
-        description="Track every batch, every movement, every growing opportunity."
+        description={branch + ' till. Receive stock and send transfers from this location.'}
         action={
           allowed && (
             <button className="btn" onClick={() => setReceiving(true)}>
@@ -49,6 +65,83 @@ export function Inventory() {
         }
       />
       {receiving && <ReceiveStockDialog onClose={() => setReceiving(false)} />}
+      <section className="panel">
+        <h2>Stock by branch</h2>
+        <p>Sellable quantities. The other branch shows its last synchronized stock.</p>
+        <label>
+          Show{' '}
+          <select value={low} onChange={(e) => setLow(e.target.value)}>
+            <option value="all">All products</option>
+            <option>Low in Kuruwita</option>
+            <option>Low in Parakaduwa</option>
+          </select>
+        </label>
+        <QueryState query={balances}>
+          <Table
+            rows={(balances.data ?? []).filter(
+              (p) =>
+                low === 'all' ||
+                (low === 'Low in Kuruwita' ? p.kuruwita : p.parakaduwa) <= p.minimum_stock,
+            )}
+            searchText={(p) => p.name + ' ' + p.sku}
+            columns={[
+              { key: 'product', title: 'Product / SKU', value: (p) => p.name + ' / ' + p.sku },
+              ...(['kuruwita', 'parakaduwa'] as const).map((key) => ({
+                key,
+                title: key === 'kuruwita' ? 'Kuruwita' : 'Parakaduwa',
+                value: (p: NonNullable<typeof balances.data>[number]) => (
+                  <>
+                    {quantity(p[key])} {p.unit}{' '}
+                    {p[key] <= p.minimum_stock && <Badge tone="warning">Low</Badge>}
+                  </>
+                ),
+              })),
+              {
+                key: 'total',
+                title: 'Combined',
+                value: (p) => quantity(p.kuruwita + p.parakaduwa) + ' ' + p.unit,
+              },
+            ]}
+          />
+        </QueryState>
+      </section>
+      <h2>Stock batches</h2>
+      {transfer && (
+        <FormDialog
+          title={'Transfer to ' + other}
+          description={
+            transfer.name +
+            ' / ' +
+            transfer.batch_number +
+            ' from ' +
+            branch +
+            '. Available: ' +
+            quantity(transfer.quantity) +
+            ' ' +
+            transfer.unit
+          }
+          fields={[
+            {
+              name: 'quantity',
+              label: 'Quantity to transfer',
+              type: 'number',
+              min: 0,
+              required: true,
+            },
+          ]}
+          onClose={() => setTransfer(null)}
+          submitLabel="Transfer stock"
+          onSave={async (v) => {
+            await api('/inventory/transfers', 'POST', {
+              operationId,
+              batchId: transfer.id,
+              destination: other,
+              quantity: decimalToInteger(v.quantity!, 3),
+            });
+            await cache.invalidateQueries();
+          }}
+        />
+      )}
       <div className="section-toolbar">
         <div className="segmented">
           {['all', 'available', 'expired', 'expiring'].map((v) => (
@@ -71,6 +164,7 @@ export function Inventory() {
               value: (r) => <strong>{r.name}</strong>,
               sort: (r) => r.name,
             },
+            { key: 'branch', title: 'Branch', value: (r) => r.branch },
             { key: 'batch', title: 'Batch / lot', value: (r) => r.batch_number },
             {
               key: 'quantity',
@@ -110,8 +204,20 @@ export function Inventory() {
               title: allowed ? 'Actions' : '',
               align: 'end',
               value: (r) =>
-                allowed && (
+                allowed &&
+                r.branch === branch && (
                   <div className="row-actions">
+                    {r.quantity > 0 && (
+                      <button
+                        className="btn secondary small"
+                        onClick={() => {
+                          setOperationId(crypto.randomUUID());
+                          setTransfer(r);
+                        }}
+                      >
+                        Transfer stock
+                      </button>
+                    )}
                     {canReturn && (
                       <button
                         className="btn secondary small"

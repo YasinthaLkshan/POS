@@ -52,7 +52,7 @@ server.post('/__fixture/sync', async (_req, res) => {
   res.json({ pending: sync.pending, error: sync.lastError });
 });
 server.use(createApp(local, passwordAuthentication(local)));
-const listener = server.listen(4199, '127.0.0.1');
+const listener = server.listen(Number(process.env.AGRIPOS_FIXTURE_PORT ?? 4199), '127.0.0.1');
 const shutdown = () => listener.close(() => void db.close().then(() => process.exit(0)));
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

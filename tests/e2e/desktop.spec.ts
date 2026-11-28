@@ -46,7 +46,9 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     await page.getByLabel('Purchase price (LKR)').fill('100');
     await page.getByLabel('Selling price (LKR)').fill('150');
     await expect(page.getByLabel('Low-stock threshold')).toBeHidden();
-    await page.getByRole('dialog').screenshot({ path: test.info().outputPath('product-simple.png') });
+    await page
+      .getByRole('dialog')
+      .screenshot({ path: test.info().outputPath('product-simple.png') });
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByText('Tomato seeds', { exact: true })).toBeVisible();
@@ -89,7 +91,12 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     await expect(page.getByRole('heading', { name: 'Sales history' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Print receipt', exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Inventory', exact: true }).click();
-    await expect(page.getByRole('cell', { name: '4 piece', exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'TEST-LOT-01' })
+        .getByRole('cell', { name: '4 piece', exact: true }),
+    ).toBeVisible();
     await page.getByRole('link', { name: 'Reports', exact: true }).click();
     await expect(page.getByRole('cell', { name: /150/ }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Notifications', exact: true }).click();
@@ -134,7 +141,12 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     );
     expect(sales.data).toHaveLength(2);
     await page.getByRole('link', { name: 'Inventory', exact: true }).click();
-    await expect(page.getByRole('cell', { name: '3 piece', exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'TEST-LOT-01' })
+        .getByRole('cell', { name: '3 piece', exact: true }),
+    ).toBeVisible();
     // Disconnect the cloud while the local POS keeps the same login, permissions and UI.
     await fetch('http://127.0.0.1:4199/__fixture/connection', {
       method: 'POST',
@@ -166,7 +178,12 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     ).json();
     expect(synchronized).toEqual({ pending: false, error: null });
     await page.getByRole('link', { name: 'Inventory', exact: true }).click();
-    await expect(page.getByRole('cell', { name: '2 piece', exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'TEST-LOT-01' })
+        .getByRole('cell', { name: '2 piece', exact: true }),
+    ).toBeVisible();
     const finalSales = await page.evaluate(() =>
       window.desktop.request<{ id: string }[]>({ method: 'GET', path: '/sales' }),
     );
@@ -181,6 +198,20 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     );
     expect(printed.cancelled).toBe(false);
     expect((await readFile(pdfPath)).subarray(0, 5).toString()).toBe('%PDF-');
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Stock by branch' })).toBeVisible();
+    await page.getByRole('button', { name: 'Transfer stock', exact: true }).first().click();
+    await page.getByLabel('Quantity to transfer').fill('1');
+    await page.getByRole('dialog').getByRole('button', { name: 'Transfer stock' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    const balanceRow = page
+      .getByRole('table')
+      .first()
+      .getByRole('row')
+      .filter({ hasText: 'Tomato seeds' });
+    await expect(balanceRow.getByRole('cell').nth(1)).toContainText('1 piece');
+    await expect(balanceRow.getByRole('cell').nth(2)).toContainText('1 piece');
+    await expect(balanceRow.getByRole('cell').nth(3)).toHaveText('2 piece');
     await page.getByRole('link', { name: 'Staff & roles' }).click();
     await page.getByRole('button', { name: 'Add staff account' }).click();
     await page.getByLabel('Employee name').fill('Daily staff');

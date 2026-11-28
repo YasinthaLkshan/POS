@@ -68,8 +68,8 @@ export async function provisionOffline(
       .update(`${grantId}|${actor.id}|${terminalId}|${expiresAt}`)
       .digest('hex');
     const products = await tx.query(
-      `SELECT p.id,p.name,p.sku,p.barcode,p.category_id,c.name category,c.kind,p.unit,p.selling_price,p.tax_bps,p.minimum_stock,p.active,p.brand,p.description,p.attributes,COALESCE((SELECT SUM(b.quantity)::bigint FROM batches b WHERE b.product_id=p.id AND (b.expiry_date IS NULL OR b.expiry_date>=(now() AT TIME ZONE 'Asia/Colombo')::date)),0)::bigint stock FROM products p JOIN categories c ON c.id=p.category_id WHERE p.shop_id=$1 AND p.active ORDER BY p.id`,
-      [actor.shopId],
+      `SELECT p.id,p.name,p.sku,p.barcode,p.category_id,c.name category,c.kind,p.unit,p.selling_price,p.tax_bps,p.minimum_stock,p.active,p.brand,p.description,p.attributes,COALESCE((SELECT SUM(b.quantity)::bigint FROM batches b WHERE b.product_id=p.id AND b.branch=$2 AND (b.expiry_date IS NULL OR b.expiry_date>=(now() AT TIME ZONE 'Asia/Colombo')::date)),0)::bigint stock FROM products p JOIN categories c ON c.id=p.category_id WHERE p.shop_id=$1 AND p.active ORDER BY p.id`,
+      [actor.shopId, actor.branch ?? 'Kuruwita'],
     );
     assert(
       products.length <= 10000,
@@ -78,8 +78,8 @@ export async function provisionOffline(
       'Contact your administrator to provision catalogs above 10,000 products',
     );
     const batches = await tx.query(
-      "SELECT id,product_id,quantity,expiry_date FROM batches WHERE shop_id=$1 AND quantity>0 AND (expiry_date IS NULL OR expiry_date>=(now() AT TIME ZONE 'Asia/Colombo')::date) ORDER BY expiry_date NULLS LAST,created_at,id",
-      [actor.shopId],
+      "SELECT id,product_id,quantity,expiry_date FROM batches WHERE shop_id=$1 AND branch=$2 AND quantity>0 AND (expiry_date IS NULL OR expiry_date>=(now() AT TIME ZONE 'Asia/Colombo')::date) ORDER BY expiry_date NULLS LAST,created_at,id",
+      [actor.shopId, actor.branch ?? 'Kuruwita'],
     );
     const categories = await tx.query(
       'SELECT id,name,kind FROM categories WHERE shop_id=$1 ORDER BY name',

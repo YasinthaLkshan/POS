@@ -224,6 +224,7 @@ export interface Category {
   kind: string;
 }
 export interface Batch {
+  branch: 'Kuruwita' | 'Parakaduwa';
   id: string;
   name: string;
   batch_number: string;

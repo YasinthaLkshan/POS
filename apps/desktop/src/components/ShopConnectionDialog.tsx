@@ -12,9 +12,15 @@ export function ShopConnectionDialog({
     <FormDialog
       title="Connect your shop"
       description="Enter your Neon cloud connection once. AgriPOS saves your shop on this computer automatically, so the same username, password and features work without internet. For a new shop only, choose an initial administrator password."
-      initial={{branch:'Kuruwita'}}
+      initial={{ branch: 'Kuruwita' }}
       fields={[
-        {name:'branch',label:'Stock location for this till',type:'select',required:true,options:branches.map(value=>({value,label:value}))},
+        {
+          name: 'branch',
+          label: 'Stock location for this till',
+          type: 'select',
+          required: true,
+          options: branches.map((value) => ({ value, label: value })),
+        },
         {
           name: 'databaseUrl',
           label: 'Neon cloud database URL',

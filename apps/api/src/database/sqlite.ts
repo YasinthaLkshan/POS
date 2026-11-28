@@ -106,6 +106,17 @@ export class LocalDatabase implements Database {
         }
       }
       this.raw.exec(`CREATE TABLE IF NOT EXISTS "${table.name}" (${definition})`);
+      if (
+        (table.name === 'sales' || table.name === 'batches') &&
+        !this.raw
+          .prepare("SELECT name FROM pragma_table_info(?) WHERE name='branch'")
+          .get(table.name)
+      )
+        this.raw.exec(
+          'ALTER TABLE ' +
+            table.name +
+            " ADD COLUMN branch TEXT NOT NULL DEFAULT 'Kuruwita' CHECK(branch IN ('Kuruwita','Parakaduwa'))",
+        );
       for (const index of table.indexes)
         this.raw.exec(
           sqliteSql(index.sql).replace(/CREATE (UNIQUE )?INDEX /, 'CREATE $1INDEX IF NOT EXISTS '),

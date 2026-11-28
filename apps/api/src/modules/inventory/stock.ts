@@ -1,4 +1,13 @@
-import { conversionSchema, multiply, stockReceiptSchema, type Actor } from '@agripos/shared';
+import { z } from 'zod';
+import {
+  branches,
+  id,
+  qty,
+  conversionSchema,
+  multiply,
+  stockReceiptSchema,
+  type Actor,
+} from '@agripos/shared';
 import type { Database } from '../../database/db';
 import { audit, command, requirePermission } from '../../services/transactions';
 import { assert } from '../../utils/errors';
@@ -113,7 +122,15 @@ export async function convertStock(db: Database, actor: Actor, input: unknown) {
     const batch = (
       await tx.query<{ id: string }>(
         'INSERT INTO batches(shop_id,product_id,batch_number,expiry_date,quantity,unit_cost,received_quantity,branch) VALUES($1,$2,$3,$4,$5,$6,$5,$7) RETURNING id',
-        [actor.shopId, p.toProductId, `CONV-${today()}`, expiry, p.resultingQuantity, unitCost, actor.branch ?? 'Kuruwita'],
+        [
+          actor.shopId,
+          p.toProductId,
+          `CONV-${today()}`,
+          expiry,
+          p.resultingQuantity,
+          unitCost,
+          actor.branch ?? 'Kuruwita',
+        ],
       )
     )[0]!;
     await tx.query(
@@ -150,5 +167,66 @@ export async function stockHistory(db: Database, actor: Actor, productId: string
       FROM inventory_movements m JOIN batches b ON b.id=m.batch_id JOIN staff st ON st.id=m.actor_id
       WHERE m.shop_id=$1 AND b.product_id=$2) t ORDER BY created_at DESC,id DESC LIMIT 1000`,
     [actor.shopId, productId],
+  );
+}
+
+const transferSchema = z
+  .object({ operationId: id, batchId: id, destination: z.enum(branches), quantity: qty })
+  .strict();
+export async function transferStock(db: Database, actor: Actor, input: unknown) {
+  requirePermission(actor, 'inventory.write');
+  const p = transferSchema.parse(input);
+  const source = actor.branch ?? 'Kuruwita';
+  assert(source !== p.destination, 422, 'TRANSFER_BRANCH', 'Choose the other branch');
+  return command(db, actor, p.operationId, 'stock.transfer', { source, ...p }, async (tx) => {
+    const [b] = await tx.query<{ quantity: number; whole_units: boolean }>(
+      'SELECT b.quantity,p.whole_units FROM batches b JOIN products p ON p.id=b.product_id WHERE b.id=$1 AND b.shop_id=$2 AND b.branch=$3 FOR UPDATE',
+      [p.batchId, actor.shopId, source],
+    );
+    assert(b, 404, 'NOT_FOUND', 'Select a batch at this branch');
+    assert(
+      p.quantity <= b.quantity,
+      409,
+      'INSUFFICIENT_STOCK',
+      'The source batch has insufficient stock',
+    );
+    assert(
+      !b.whole_units || p.quantity % 1000 === 0,
+      422,
+      'WHOLE_UNITS',
+      'Transfer whole units of this product',
+    );
+    await tx.query('UPDATE batches SET quantity=quantity-$1 WHERE id=$2', [p.quantity, p.batchId]);
+    const [target] = await tx.query<{ id: string }>(
+      'INSERT INTO batches(shop_id,product_id,batch_number,expiry_date,quantity,unit_cost,purchase_id,supplier_id,received_quantity,manufacture_date,supplier_lot,branch) SELECT shop_id,product_id,batch_number,expiry_date,$1::bigint,unit_cost,purchase_id,supplier_id,CASE WHEN received_quantity IS NULL THEN NULL ELSE $1::bigint END,manufacture_date,supplier_lot,$2 FROM batches WHERE id=$3 RETURNING id',
+      [p.quantity, p.destination, p.batchId],
+    );
+    const reason = 'Transfer from ' + source + ' to ' + p.destination;
+    for (const [batch, delta] of [
+      [p.batchId, -p.quantity],
+      [target!.id, p.quantity],
+    ])
+      await tx.query(
+        "INSERT INTO inventory_movements(shop_id,batch_id,delta,type,reason,reference_id,actor_id) VALUES($1,$2,$3,'adjustment',$4,$5,$6)",
+        [actor.shopId, batch, delta, reason, p.operationId, actor.id],
+      );
+    await audit(tx, actor, 'stock.transfer', p.operationId, {
+      ...p,
+      source,
+      destinationBatch: target!.id,
+    });
+    return { id: p.operationId, destinationBatch: target!.id };
+  });
+}
+export async function branchStock(db: Database, actor: Actor) {
+  requirePermission(actor, 'catalog.read');
+  return db.query(
+    `SELECT p.id,p.name,p.sku,p.unit,p.minimum_stock,
+      COALESCE(SUM(b.quantity) FILTER(WHERE b.branch='Kuruwita'),0)::bigint kuruwita,
+      COALESCE(SUM(b.quantity) FILTER(WHERE b.branch='Parakaduwa'),0)::bigint parakaduwa
+    FROM products p LEFT JOIN batches b ON b.product_id=p.id AND b.shop_id=p.shop_id AND
+      (b.expiry_date IS NULL OR b.expiry_date >= (now() AT TIME ZONE 'Asia/Colombo')::date)
+    WHERE p.shop_id=$1 AND p.active GROUP BY p.id ORDER BY p.name,p.sku`,
+    [actor.shopId],
   );
 }

@@ -5,12 +5,18 @@ export async function notifications(db: Database, actor: Actor) {
   requirePermission(actor, 'catalog.read');
   const inventory = (
     await db.query<{ low: number; expired: number; expiring: number }>(
-      `SELECT (SELECT COUNT(*)::int FROM products p WHERE p.shop_id=$1 AND p.active AND COALESCE((SELECT SUM(b.quantity) FROM batches b WHERE b.product_id=p.id AND (b.expiry_date IS NULL OR b.expiry_date>=(now() AT TIME ZONE 'Asia/Colombo')::date)),0)<=p.minimum_stock) low,(SELECT COUNT(*)::int FROM batches WHERE shop_id=$1 AND quantity>0 AND expiry_date<(now() AT TIME ZONE 'Asia/Colombo')::date) expired,(SELECT COUNT(*)::int FROM batches b JOIN shops s ON s.id=b.shop_id WHERE b.shop_id=$1 AND b.quantity>0 AND b.expiry_date BETWEEN (now() AT TIME ZONE 'Asia/Colombo')::date AND (now() AT TIME ZONE 'Asia/Colombo')::date+s.expiry_alert_days) expiring`,
-      [actor.shopId],
+      `SELECT (SELECT COUNT(*)::int FROM products p WHERE p.shop_id=$1 AND p.active AND COALESCE((SELECT SUM(b.quantity) FROM batches b WHERE b.product_id=p.id AND b.branch=$2 AND (b.expiry_date IS NULL OR b.expiry_date>=(now() AT TIME ZONE 'Asia/Colombo')::date)),0)<=p.minimum_stock) low,(SELECT COUNT(*)::int FROM batches WHERE shop_id=$1 AND quantity>0 AND expiry_date<(now() AT TIME ZONE 'Asia/Colombo')::date) expired,(SELECT COUNT(*)::int FROM batches b JOIN shops s ON s.id=b.shop_id WHERE b.shop_id=$1 AND b.quantity>0 AND b.expiry_date BETWEEN (now() AT TIME ZONE 'Asia/Colombo')::date AND (now() AT TIME ZONE 'Asia/Colombo')::date+s.expiry_alert_days) expiring`,
+      [actor.shopId, actor.branch ?? 'Kuruwita'],
     )
   )[0]!;
   const alerts = [
-    { key: 'low', title: 'Low stock', count: inventory.low, severity: 'danger', path: '/products' },
+    {
+      key: 'low',
+      title: 'Low stock - ' + (actor.branch ?? 'Kuruwita'),
+      count: inventory.low,
+      severity: 'danger',
+      path: '/products',
+    },
     {
       key: 'expired',
       title: 'Expired stock',

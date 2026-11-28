@@ -63,6 +63,86 @@ function normalize(table: (typeof tables)[number], row: Row): Row {
     }),
   );
 }
+const conflictMessage =
+  'Changes exist on both computers. Your local work is saved. Synchronization is paused to prevent overwriting shop data.';
+const checkoutTables = new Set([
+  'sales',
+  'sale_lines',
+  'sale_allocations',
+  'inventory_movements',
+  'payments',
+  'operations',
+  'audit_logs',
+  'credit_installments',
+  'customer_ledger',
+  'customers',
+  'cash_movements',
+  'cash_sessions',
+  'stock_conversions',
+  'notifications',
+  'batches',
+  'shops',
+]);
+
+function mergeBranchWork(base: Snapshot, local: Snapshot, remote: Snapshot): Snapshot {
+  const merged: Snapshot = {};
+  // Distinct movements against the same stock, account or register must be reconciled,
+  // even when the two tills happened to produce an identical final balance.
+  for (const [table, field] of [
+    ['inventory_movements', 'batch_id'],
+    ['customer_ledger', 'customer_id'],
+    ['cash_movements', 'session_id'],
+  ] as const) {
+    const oldIds = new Set(base[table!]!.map((row) => row.id));
+    const localIds = new Set(local[table!]!.map((row) => row.id));
+    const remoteIds = new Set(remote[table!]!.map((row) => row.id));
+    const touched = new Set(
+      local[table!]!.filter((row) => !oldIds.has(row.id) && !remoteIds.has(row.id)).map(
+        (row) => row[field!],
+      ),
+    );
+    if (
+      remote[table!]!.some(
+        (row) => !oldIds.has(row.id) && !localIds.has(row.id) && touched.has(row[field!]),
+      )
+    )
+      throw new Error(conflictMessage);
+  }
+  for (const table of tables) {
+    const name = table.name;
+    const byKey = (rows: Row[]) => new Map(rows.map((row) => [rowKey(table, row), row]));
+    const before = byKey(base[name]!),
+      left = byKey(local[name]!),
+      right = byKey(remote[name]!);
+    for (const key of new Set([...before.keys(), ...left.keys(), ...right.keys()])) {
+      const old = before.get(key),
+        a = left.get(key),
+        b = right.get(key);
+      const changedA = stable(old) !== stable(a),
+        changedB = stable(old) !== stable(b);
+      if (!changedA && !changedB) continue;
+      if (!checkoutTables.has(name) || (!a && changedA) || (!b && changedB))
+        throw new Error(conflictMessage);
+      if (
+        name === 'shops' &&
+        old &&
+        [a, b].some(
+          (row) =>
+            row && stable({ ...row, next_invoice_number: old.next_invoice_number }) !== stable(old),
+        )
+      )
+        throw new Error(conflictMessage);
+      if (old && !['shops', 'batches', 'notifications'].includes(name))
+        throw new Error(conflictMessage);
+      if (changedA && changedB && stable(a) !== stable(b)) throw new Error(conflictMessage);
+      if (changedA && a) right.set(key, a);
+    }
+    merged[name] = [...right.values()].sort((a, b) =>
+      rowKey(table, a).localeCompare(rowKey(table, b)),
+    );
+  }
+  return merged;
+}
 function ordered() {
   const result: typeof tables = [],
     pending = [...tables];
@@ -90,6 +170,19 @@ export class CloudSync {
     private cloud: Database,
     private prepareCloud?: () => Promise<void>,
   ) {
+    const saved = this.get('baseline');
+    if (saved) {
+      const baseline = JSON.parse(saved) as Snapshot;
+      let upgraded = false;
+      for (const name of ['batches', 'sales'])
+        for (const row of baseline[name]!) {
+          if (row.branch === undefined) {
+            row.branch = 'Kuruwita';
+            upgraded = true;
+          }
+        }
+      if (upgraded) this.set('baseline', stable(baseline));
+    }
     this.lastSyncedAt = this.get('lastSyncedAt');
     this.stopListening = cloud.onUnexpectedError?.((error) => {
       // Idle Neon connections are expected to disappear during laptop sleep. Keep local work
@@ -137,7 +230,7 @@ export class CloudSync {
     const baseline = this.get('baseline');
     return baseline !== null && stable(this.localSnapshot()) !== baseline;
   }
-  private import(snapshot: Snapshot) {
+  private import(snapshot: Snapshot, baseline = snapshot) {
     const db = this.local.raw;
     this.local.importing = true;
     db.pragma('foreign_keys = OFF');
@@ -181,7 +274,7 @@ export class CloudSync {
       }
       const violations = db.pragma('foreign_key_check') as unknown[];
       if (violations.length) throw new Error('Cloud data failed its relationship checks');
-      this.set('baseline', stable(snapshot));
+      this.set('baseline', stable(baseline));
       db.exec('COMMIT');
     } catch (error) {
       db.exec('ROLLBACK');
@@ -255,21 +348,21 @@ export class CloudSync {
         const remote = await this.cloudSnapshot(tx);
         if (!baseline || stable(local) === baseline) return remote;
         if (stable(remote) === stable(local)) return remote; // Retry after an acknowledgement was lost.
-        if (stable(remote) !== baseline)
-          throw new Error(
-            'Changes exist on both computers. Your local work is saved. Synchronization is paused to prevent overwriting shop data.',
-          );
-        await this.push(tx, JSON.parse(baseline) as Snapshot, local);
-        return local;
+        const merged =
+          stable(remote) === baseline
+            ? local
+            : mergeBranchWork(JSON.parse(baseline) as Snapshot, local, remote);
+        await this.push(tx, remote, merged);
+        return merged;
       });
       await this.local.exclusive(async () => {
         // Cloud requests must not block checkout. Never overwrite work saved while awaiting Neon.
-        if (stable(remote) !== stable(local) && stable(this.localSnapshot()) !== stable(local))
-          throw new Error(
-            'Changes exist on both computers. Your local work is saved. Synchronization is paused to prevent overwriting shop data.',
-          );
-        if (stable(remote) !== stable(local)) this.import(remote);
-        else this.set('baseline', stable(remote));
+        if (stable(remote) !== stable(local)) {
+          const current = this.localSnapshot();
+          const next =
+            stable(current) === stable(local) ? remote : mergeBranchWork(local, current, remote);
+          this.import(next, remote);
+        } else this.set('baseline', stable(remote));
         this.lastSyncedAt = new Date().toISOString();
         this.set('lastSyncedAt', this.lastSyncedAt);
         this.lastError = null;

@@ -353,8 +353,11 @@ export async function createSale(
       if (offline)
         invoiceNumber = `${offline.grant.shop.invoice_prefix ?? shop.invoice_prefix}-${p.operationId.toUpperCase()}`;
       else if (actor.branch === 'Parakaduwa') {
-        const [row] = await tx.query<{number:number}>("SELECT COUNT(*)::int+1 number FROM sales WHERE shop_id=$1 AND branch='Parakaduwa'",[actor.shopId]);
-        invoiceNumber = shop.invoice_prefix + '-P-' + String(row!.number).padStart(6,'0');
+        const [row] = await tx.query<{ number: number }>(
+          "SELECT COUNT(*)::int+1 number FROM sales WHERE shop_id=$1 AND branch='Parakaduwa'",
+          [actor.shopId],
+        );
+        invoiceNumber = shop.invoice_prefix + '-P-' + String(row!.number).padStart(6, '0');
       } else {
         invoiceNumber = `${shop.invoice_prefix}-${String(shop.next_invoice_number).padStart(6, '0')}`;
         await tx.query('UPDATE shops SET next_invoice_number=next_invoice_number+1 WHERE id=$1', [

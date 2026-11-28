@@ -143,7 +143,7 @@ export async function configure(input: unknown) {
       safeStorage.encryptString(
         JSON.stringify({
           databaseUrl: config.databaseUrl,
-    branch: config.branch,
+          branch: config.branch,
           signingKey,
           role: config.role,
           backupUrl: config.backupUrl,
