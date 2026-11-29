@@ -52,6 +52,13 @@ export interface ApiResult<T = unknown> {
   error?: { message: string; code: string };
 }
 export interface DesktopBridge {
+  checkRelease(): Promise<{
+    version: string;
+    newer: boolean;
+    notes: string;
+    downloadable: boolean;
+  } | null>;
+  downloadRelease(version: string): Promise<string>;
   uploadShopLogo(): Promise<{ cancelled: boolean }>;
   uploadProductImage(productId: string): Promise<{ cancelled: boolean }>;
   printReport(options: {

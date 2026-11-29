@@ -30,3 +30,9 @@ Synchronize any receipts in the old offline PIN mode using 0.6 before upgrading.
 ## Build
 
 Use Node 24 and run npm.cmd ci --ignore-scripts, then node node_modules/electron/install.js. better-sqlite3 includes its Windows native binary. Run npm.cmd run package:win to build the installer. See DEPLOYMENT.md for release checks.
+
+## Publish a Windows update
+
+Set the desktop and root package versions to the new version, update the lockfile, and run `npm run package:win`. In the YasinthaLkshan/POS GitHub repository, open Releases and create a release from the corresponding commit. Give it a tag such as `v0.8.2`, enter the changes, and attach `apps/desktop/release/AgriPOS Setup 0.8.2.exe`. Publish it as the latest stable release. Use the matching version in the tag and installer name.
+
+For the first installation, give each shop the current Windows installer. For subsequent releases, an administrator can open Updates, download the installer and run it after closing the till. Downloads require an internet connection and are verified against the SHA-256 digest published by GitHub.

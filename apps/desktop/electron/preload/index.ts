@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@agripos/shared';
 const bridge: DesktopBridge = {
+  checkRelease: () => ipcRenderer.invoke('release:check'),
+  downloadRelease: (version) => ipcRenderer.invoke('release:download', version),
   uploadShopLogo: () => ipcRenderer.invoke('shop:logo'),
   printTest: (options) => ipcRenderer.invoke('printer:test', options),
   uploadProductImage: (productId) => ipcRenderer.invoke('product:image', productId),

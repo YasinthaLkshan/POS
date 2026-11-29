@@ -13,18 +13,17 @@ export function Inventory() {
     canReturn = useAllowed('purchases.write');
   const branch = useSession((s) => s.user?.branch) ?? 'Kuruwita';
   const other = branch === 'Kuruwita' ? 'Parakaduwa' : 'Kuruwita';
-  const balances =
-    useData<
-      {
-        id: string;
-        name: string;
-        sku: string;
-        unit: string;
-        minimum_stock: number;
-        kuruwita: number;
-        parakaduwa: number;
-      }[]
-    >('/inventory/branches');
+  const balances = useData<
+    {
+      id: string;
+      name: string;
+      sku: string;
+      unit: string;
+      minimum_stock: number;
+      kuruwita: number;
+      parakaduwa: number;
+    }[]
+  >('/inventory/branches');
   const [transfer, setTransfer] = useState<Batch | null>(null);
   const [low, setLow] = useState('all');
   const settings = useData<{ expiry_alert_days: number }>('/settings');
@@ -65,17 +64,21 @@ export function Inventory() {
         }
       />
       {receiving && <ReceiveStockDialog onClose={() => setReceiving(false)} />}
-      <section className="panel">
-        <h2>Stock by branch</h2>
-        <p>Sellable quantities. The other branch shows its last synchronized stock.</p>
-        <label>
-          Show{' '}
-          <select value={low} onChange={(e) => setLow(e.target.value)}>
-            <option value="all">All products</option>
-            <option>Low in Kuruwita</option>
-            <option>Low in Parakaduwa</option>
-          </select>
-        </label>
+      <section className="panel branch-stock">
+        <div className="section-heading">
+          <div>
+            <h2>Stock by branch</h2>
+            <p>Sellable quantities. The other branch shows its last synchronized stock.</p>
+          </div>
+          <label>
+            Show{' '}
+            <select value={low} onChange={(e) => setLow(e.target.value)}>
+              <option value="all">All products</option>
+              <option>Low in Kuruwita</option>
+              <option>Low in Parakaduwa</option>
+            </select>
+          </label>
+        </div>
         <QueryState query={balances}>
           <Table
             rows={(balances.data ?? []).filter(

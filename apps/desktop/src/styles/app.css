@@ -2206,3 +2206,56 @@ th.cell-end .table-sort {
     grid-template-columns: 1fr;
   }
 }
+
+.release-panel {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-width: 78ch;
+  padding: 20px 24px;
+  overflow-wrap: anywhere;
+}
+.release-panel p {
+  max-width: 100%;
+}
+.branch-stock {
+  margin-bottom: 24px;
+}
+.branch-stock .table-panel {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  box-shadow: none;
+}
+.branch-stock + h2 {
+  margin-bottom: 12px;
+}
+.branch-stock .section-heading label {
+  min-width: 160px;
+}
+.page-heading,
+.section-heading,
+.table-tools {
+  flex-wrap: wrap;
+}
+.page-heading > div,
+.section-heading > div,
+.panel,
+.table-tools .search-field {
+  min-width: 0;
+}
+.table-tools .search-field {
+  max-width: 100%;
+}
+.settings-grid,
+.form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 1000px) {
+  .sidebar nav a {
+    justify-content: center;
+  }
+  .sidebar .nav-section {
+    display: none;
+  }
+}

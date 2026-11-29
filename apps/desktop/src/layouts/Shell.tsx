@@ -2,6 +2,7 @@
 import brandLogo from '../../resources/logo.jpeg';
 import {
   LayoutDashboard,
+  Download,
   ShoppingBasket,
   Package,
   Boxes,
@@ -49,6 +50,7 @@ const sections: { label: string | null; links: NavLinkItem[] }[] = [
       { path: '/drivers', label: 'Lorry drivers', icon: Truck, permission: 'customers.write' },
       { path: '/credit', label: 'Credit management', icon: Wallet, permission: 'payments.write' },
       { path: '/reports', label: 'Reports', icon: ChartNoAxesCombined, permission: 'reports.read' },
+      { path: '/updates', label: 'Updates', icon: Download, permission: 'staff.manage' },
       { path: '/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -82,6 +84,7 @@ export function Shell() {
     location = useLocation(),
     cache = useQueryClient();
   const daily = user?.role === 'daily_sales';
+  const version = useQuery({ queryKey: ['desktop-version'], queryFn: () => window.desktop.info() });
   const shop = useData<{ name: string }>('/settings');
   const health = useData('/auth/me');
   const logo = useData<{ dataUrl: string | null }>('/settings/logo', !user?.offline);
@@ -149,7 +152,8 @@ export function Shell() {
                     key={path}
                     to={path}
                     end={path === '/'}
-                    title={collapsed ? label : undefined}
+                    aria-label={daily && path === '/sales' ? "Today's sales" : label}
+                    title={daily && path === '/sales' ? "Today's sales" : label}
                   >
                     <Icon size={19} />
                     {!collapsed && (
@@ -172,7 +176,7 @@ export function Shell() {
               </>
             )}
           </button>
-          {!collapsed && <small>AgriPOS · v0.8.0</small>}
+          {!collapsed && <small>AgriPOS · v{version.data?.version}</small>}
         </div>
       </aside>
       <div className="workspace">

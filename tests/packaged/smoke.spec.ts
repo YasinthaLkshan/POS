@@ -1,4 +1,5 @@
 ﻿import { test, expect, _electron as electron } from '@playwright/test';
+import desktopPackage from '../../apps/desktop/package.json' with { type: 'json' };
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 test('packaged Windows executable starts with a sandbox and loads native SQLite', async () => {
@@ -34,7 +35,7 @@ test('packaged Windows executable starts with a sandbox and loads native SQLite'
       await page.getByRole('link', { name: 'Cloud sync', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: 'Work offline', exact: true })).toBeVisible();
     const info = await page.evaluate(() => window.desktop.info());
-    expect(info.version).toBe('0.8.0');
+    expect(info.version).toBe(desktopPackage.version);
     expect(info.contextIsolated).toBe(true);
     expect(info.sandboxed).toBe(true);
     expect(await page.evaluate(() => typeof Reflect.get(window, 'require'))).toBe('undefined');

@@ -5,7 +5,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   use: { trace: 'retain-on-failure' },
-  webServer: [4199, 4200].map((port) => ({
+  webServer: [4199, 4200, 4201].map((port) => ({
     env: { AGRIPOS_FIXTURE_PORT: String(port) },
     command: 'node --import tsx scripts/test-server.ts',
     url: `http://127.0.0.1:${port}/health`,

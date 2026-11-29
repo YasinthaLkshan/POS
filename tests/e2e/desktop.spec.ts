@@ -25,6 +25,21 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Good to see you, Test.' })).toBeVisible();
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('release:check');
+      ipcMain.handle('release:check', () => ({
+        version: '9.0.0',
+        newer: true,
+        notes: 'New release',
+        downloadable: true,
+      }));
+      ipcMain.removeHandler('release:download');
+      ipcMain.handle('release:download', () => 'Downloads/AgriPOS.Setup.9.0.0.exe');
+    });
+    await page.getByRole('link', { name: 'Updates', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Version 9.0.0 is available' })).toBeVisible();
+    await page.getByRole('button', { name: 'Download Windows installer' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Installer saved' })).toBeVisible();
     await page.getByRole('link', { name: 'Cloud sync', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Neon cloud' })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('sync-layout.png') });
@@ -217,7 +232,7 @@ test('desktop login → product → purchase receipt → sale → receipt → st
     await page.getByLabel('Employee name').fill('Daily staff');
     await page.getByLabel('Username').fill('test_till');
     await page.getByLabel('Initial password').fill('Restricted-test-only');
-    await page.getByLabel('Role', { exact: false }).selectOption('daily_sales');
+    await page.getByRole('dialog').getByLabel('Role', { exact: false }).selectOption('daily_sales');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await page.getByRole('button', { name: 'Sign out' }).click();

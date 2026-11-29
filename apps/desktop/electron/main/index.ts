@@ -1,4 +1,5 @@
-﻿import { app, BrowserWindow, ipcMain, dialog, nativeImage } from 'electron';
+﻿import { app, BrowserWindow, ipcMain, dialog, nativeImage, shell } from 'electron';
+import { checkRelease, downloadRelease } from '../services/releases';
 import { stat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -106,6 +107,23 @@ app.whenReady().then(() => {
     terminalId: terminalId(),
   }));
   handle('connection:configure', (input) => configure(input));
+  handle('release:check', () => checkRelease(app.getVersion()));
+  let activeDownload: Promise<string> | undefined;
+  handle('release:download', (input) => {
+    const version = z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/)
+      .parse(input);
+    activeDownload ??= downloadRelease(app.getVersion(), version, app.getPath('downloads'))
+      .then((path) => {
+        shell.showItemInFolder(path);
+        return path;
+      })
+      .finally(() => {
+        activeDownload = undefined;
+      });
+    return activeDownload;
+  });
   handle('checkout:pending', () => pendingSales());
   const uploadImage = async (endpoint: string) => {
     const selection = await dialog.showOpenDialog(window!, {

@@ -15,6 +15,7 @@ import { Purchases } from '../pages/Purchases';
 import { POS } from '../pages/POS';
 import { Sales } from '../pages/Sales';
 import { Expenses, Reports, Staff } from '../pages/Business';
+import { Updates } from '../pages/Updates';
 import { Settings } from '../pages/Settings';
 import { CashSessions } from '../pages/CashSessions';
 import { Sync } from '../pages/Sync';
@@ -166,6 +167,14 @@ export function App() {
                 element={
                   <Guard permission="staff.manage">
                     <Staff />
+                  </Guard>
+                }
+              />
+              <Route
+                path="updates"
+                element={
+                  <Guard permission="staff.manage">
+                    <Updates />
                   </Guard>
                 }
               />
